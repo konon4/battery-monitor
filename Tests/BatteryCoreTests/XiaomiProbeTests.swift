@@ -11,7 +11,7 @@ final class XiaomiProbeTests: XCTestCase {
         XCTAssertEqual(BatteryStatsParser.estimatedCapacityMAh(stats), 3636)
     }
 
-    func testXiaomiProbeComputesHealthFromLearnedVsDesign() async throws {
+    func testXiaomiProbeComputesHealthFromUsableCapacity() async throws {
         let battery = try Fixture.text("poco_f3_dumpsys", ext: "txt")
         let stats = try Fixture.text("poco_f3_batterystats", ext: "txt")
         let runner = FakeShellRunner(responses: [
@@ -21,10 +21,11 @@ final class XiaomiProbeTests: XCTestCase {
         let result = try await XiaomiProbe().read(pocoF3, via: runner, now: date(2026, 6, 8))
         let s = result.sample
 
-        // learned 4132 mAh of 4520 design → ~91.4% health
-        XCTAssertEqual(s.estimatedFullCapacityMAh!, 4132, accuracy: 1e-6)
-        XCTAssertEqual(s.healthPercent!, 4132.0 / 4520.0 * 100, accuracy: 1e-6)
-        XCTAssertEqual(s.healthSource, .batterystatsLearned)
+        // 2065 mAh at 59% → ~3500 mAh usable of 4520 → ~77%; the learned 4132 is the cell.
+        XCTAssertEqual(s.estimatedFullCapacityMAh!, 2065.048 / 0.59, accuracy: 1e-6)
+        XCTAssertEqual(s.healthPercent!, 77.4, accuracy: 0.1)
+        XCTAssertEqual(s.healthSource, .chargeCounter)
+        XCTAssertEqual(s.learnedCapacityMAh, 4132)
         XCTAssertEqual(result.designCapacityMAh, 4520)
         // live fields from dumpsys battery
         XCTAssertEqual(s.levelPercent, 59)
@@ -49,7 +50,9 @@ final class XiaomiProbeTests: XCTestCase {
             "dumpsys battery": battery,
         ])
         let result = try await GenericAOSPProbe().read(pixel, via: runner, now: date(2026, 6, 8))
-        XCTAssertEqual(result.sample.estimatedFullCapacityMAh!, 4500, accuracy: 1e-6)
+        // The charge counter (2065 mAh at 59%) wins over the learned cell capacity.
+        XCTAssertEqual(result.sample.estimatedFullCapacityMAh!, 2065.048 / 0.59, accuracy: 1e-6)
+        XCTAssertEqual(result.sample.learnedCapacityMAh, 4500)
         // Pixel 8 is not in the capacity catalog → no denominator → no health, no source.
         XCTAssertNil(result.sample.healthPercent)
         XCTAssertNil(result.sample.healthSource)

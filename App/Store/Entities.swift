@@ -78,6 +78,8 @@ final class BatterySampleEntity {
     var bsoh: Double?
     var cycleCount: Int?
     var estimatedFullCapacityMAh: Double?
+    /// Optional so pre-existing stores migrate in place.
+    var learnedCapacityMAh: Double?
 
     var device: DeviceProfileEntity?
 
@@ -95,15 +97,23 @@ final class BatterySampleEntity {
         self.bsoh = sample.bsoh
         self.cycleCount = sample.cycleCount
         self.estimatedFullCapacityMAh = sample.estimatedFullCapacityMAh
+        self.learnedCapacityMAh = sample.learnedCapacityMAh
     }
 
     var asSample: BatterySample {
+        // Readings from ≤ 1.3 are corrected on read; the stored row stays as captured.
+        guard let device, device.identity.isXiaomi else { return storedSample }
+        return storedSample.rederivingHealthFromChargeCounter(designMAh: device.designCapacityMAh)
+    }
+
+    private var storedSample: BatterySample {
         BatterySample(id: sampleID, deviceSerial: deviceSerial, timestamp: timestamp,
                       levelPercent: levelPercent, voltage: voltage, temperatureC: temperatureC,
                       chargeCounterMAh: chargeCounterMAh, currentNowMA: currentNowMA,
                       healthPercent: healthPercent,
                       healthSource: healthSourceRaw.flatMap(HealthSource.init(rawValue:)),
                       bsoh: bsoh, cycleCount: cycleCount,
-                      estimatedFullCapacityMAh: estimatedFullCapacityMAh)
+                      estimatedFullCapacityMAh: estimatedFullCapacityMAh,
+                      learnedCapacityMAh: learnedCapacityMAh)
     }
 }

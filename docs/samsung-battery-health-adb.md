@@ -63,12 +63,12 @@ adb shell dumpsys battery
 
 ### Notes / caveats
 
-- **Cycle count is NOT exposed over ADB** (`cycle_count: 0`); Samsung gates the
-  real counter behind root. ASOC is the reliable wear metric anyway.
+- The plain `cycle_count` field stays `0`. The real count is `mSavedBatteryUsage ÷ 100`
+  (accumulated discharge in percent of a full charge), the same number One UI shows.
 - `/sys/class/power_supply/battery/charge_full*` are **not readable without root**
   on modern Samsung — use `dumpsys battery` instead.
-- Charge counter ÷ level is **not** an accurate capacity estimate (non-linear);
-  trust ASOC.
+- On Samsung, don't use charge counter ÷ level as health: on our S25 it gives 4090–4130 mAh
+  (102% of design) while ASOC reads 96%. Trust ASOC.
 
 ### Design capacities (mAh) — S25 family
 

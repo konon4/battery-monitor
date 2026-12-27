@@ -68,3 +68,38 @@ extension ADBDevice.State {
         }
     }
 }
+
+/// Wording for capacity figures, shared by the window and the PDF report.
+enum CapacityText {
+    static func title(_ sample: BatterySample?) -> String {
+        switch sample?.healthSource {
+        case .chargeCounter, .lastFullCharge: return "Usable capacity"
+        default: return "Full capacity"
+        }
+    }
+
+    /// Explains a gap between usable capacity and the gauge's cell rating, or why there is
+    /// no health figure. `nil` when there is nothing to explain.
+    static func note(_ sample: BatterySample?, design: Int?) -> String? {
+        guard let sample else { return nil }
+        if sample.healthPercent == nil, sample.learnedCapacityMAh != nil, design != nil {
+            return "No reliable capacity reading at \(sample.levelPercent)%. Charge above 50% and capture again."
+        }
+        guard let gap = sample.unusedCellPercent(designMAh: design) else { return nil }
+        return "100% on this phone holds about \(Fmt.mAh(sample.estimatedFullCapacityMAh)), while its fuel gauge "
+            + "rates the cell at \(Fmt.mAh(sample.learnedCapacityMAh)). The phone is not using about "
+            + "\(Fmt.pct(gap)) of the design capacity, for example because firmware limits the charging voltage. "
+            + "A new battery may not bring that part back."
+    }
+
+    /// One-line description of how health was measured, for the report footer.
+    static func method(_ sample: BatterySample) -> String {
+        switch sample.healthSource {
+        case .samsungASOC: return "Samsung ASOC, the phone's own health figure"
+        case .chargeCounter: return "usable capacity (charge counter ÷ charge level) ÷ design capacity"
+        case .lastFullCharge: return "charge held at the last full charge ÷ design capacity"
+        case .sysfsChargeFull, .batterystatsLearned: return "fuel-gauge learned capacity ÷ design capacity"
+        case .derived, nil: return "Samsung ASOC or full capacity ÷ design capacity"
+        }
+    }
+}

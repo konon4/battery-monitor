@@ -8,7 +8,9 @@ import Foundation
 public enum HealthSource: String, Codable, Sendable, Hashable {
     case samsungASOC           // Samsung mSavedBatteryAsoc — direct, granular
     case sysfsChargeFull       // sysfs charge_full ÷ charge_full_design
-    case batterystatsLearned   // batterystats learned capacity ÷ catalog design
+    case chargeCounter         // charge counter ÷ level, vs. catalog design (usable capacity)
+    case lastFullCharge        // charge held at the last full charge, vs. catalog design
+    case batterystatsLearned   // batterystats learned (whole-cell) capacity ÷ catalog design
     case derived               // computed downstream (no probe emits this yet)
 }
 
@@ -33,19 +35,22 @@ public struct BatterySample: Hashable, Codable, Sendable, Identifiable {
     public let currentNowMA: Double?
 
     /// **Headline health metric.** Samsung ASOC (0–100). On the S25 this is the value
-    /// that actually degrades (96 = ~4% wear). For generic devices this is derived from
-    /// `charge_full / charge_full_design`.
+    /// that actually degrades (96 = ~4% wear). Elsewhere it is a capacity ratio; see
+    /// ``healthSource`` for which one.
     public let healthPercent: Double?
     /// How ``healthPercent`` was read off the device. `nil` on samples captured before
     /// this field existed (display falls back to inferring from the manufacturer).
     public let healthSource: HealthSource?
     /// Samsung BSOH — coarse Good/Normal/Service bucket (e.g. 100.00). Secondary signal.
     public let bsoh: Double?
-    /// Charge cycle count, when the device exposes it (S25 does not over ADB).
+    /// Charge cycle count, when the device exposes it.
     public let cycleCount: Int?
 
-    /// `healthPercent% × designCapacity`, when both are known.
+    /// Full capacity in mAh behind ``healthPercent`` — what 100% on screen holds.
     public let estimatedFullCapacityMAh: Double?
+    /// The fuel gauge's rating of the whole cell, when it differs in kind from
+    /// ``estimatedFullCapacityMAh`` (see ``UsableCapacity``).
+    public let learnedCapacityMAh: Double?
 
     public init(
         id: UUID = UUID(),
@@ -60,7 +65,8 @@ public struct BatterySample: Hashable, Codable, Sendable, Identifiable {
         healthSource: HealthSource? = nil,
         bsoh: Double? = nil,
         cycleCount: Int? = nil,
-        estimatedFullCapacityMAh: Double? = nil
+        estimatedFullCapacityMAh: Double? = nil,
+        learnedCapacityMAh: Double? = nil
     ) {
         self.id = id
         self.deviceSerial = deviceSerial
@@ -75,5 +81,6 @@ public struct BatterySample: Hashable, Codable, Sendable, Identifiable {
         self.bsoh = bsoh
         self.cycleCount = cycleCount
         self.estimatedFullCapacityMAh = estimatedFullCapacityMAh
+        self.learnedCapacityMAh = learnedCapacityMAh
     }
 }

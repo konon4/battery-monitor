@@ -26,7 +26,8 @@ struct WearPanel: View {
                     metric("Fading at", String(format: "≈ %.1f%%/yr", projection.ratePerYearPercent),
                            sub: "at current age")
                     metric("Reaches \(Int(projection.threshold))%",
-                           projection.projectedDate.map { Fmt.date.string(from: $0) } ?? "—",
+                           projection.isBelowThreshold ? "Already below"
+                               : projection.projectedDate.map { Fmt.date.string(from: $0) } ?? "—",
                            sub: rangeText)
                 }
 
@@ -103,6 +104,7 @@ struct WearPanel: View {
     }
 
     private var rangeText: String {
+        if projection.isBelowThreshold { return "end-of-life threshold" }
         guard let early = projection.projectedDateEarly, let late = projection.projectedDateLate else {
             return "in " + Fmt.days(projection.daysToThreshold)
         }

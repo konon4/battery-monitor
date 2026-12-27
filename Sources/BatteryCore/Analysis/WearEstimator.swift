@@ -30,6 +30,9 @@ public struct WearProjection: Sendable, Hashable {
     public let curveAlpha: Double
     public let curveZ: Double
 
+    /// The battery is past the threshold already, so the projected dates carry no meaning.
+    public var isBelowThreshold: Bool { currentHealthPercent < threshold }
+
     /// Modelled health % at a future/elapsed date along the fitted curve.
     public func healthPercent(at date: Date) -> Double? {
         guard let anchor = curveAnchor else { return nil }

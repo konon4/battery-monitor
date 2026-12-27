@@ -1,0 +1,5 @@
+  Estimated battery capacity: 3514 mAh
+  Last learned battery capacity: 4058 mAh
+  Min learned battery capacity: 4058 mAh
+  Max learned battery capacity: 4058 mAh
+    Capacity: 4058, Computed drain: 604, actual drain: 528-568

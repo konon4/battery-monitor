@@ -20,7 +20,7 @@ struct HealthSummary: View {
                          subtitle: "capacity lost", tint: wearColor(wear), emphasis: true)
                 StatTile(title: healthTitle, value: Fmt.pct(sample?.healthPercent),
                          subtitle: "of original", tint: healthColor(sample?.healthPercent), emphasis: true)
-                StatTile(title: "Full capacity", value: Fmt.mAh(sample?.estimatedFullCapacityMAh),
+                StatTile(title: CapacityText.title(sample), value: Fmt.mAh(sample?.estimatedFullCapacityMAh),
                          subtitle: designText, emphasis: true)
             }
             // Secondary durable facts, only when the device reports them.
@@ -29,6 +29,11 @@ struct HealthSummary: View {
                 LazyVGrid(columns: columns, spacing: 12) {
                     ForEach(extras, id: \.0) { StatTile(title: $0.0, value: $0.1, subtitle: $0.2) }
                 }
+            }
+            if let note = CapacityText.note(sample, design: profile?.designCapacityMAh) {
+                Label(note, systemImage: "info.circle")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -43,7 +48,7 @@ struct HealthSummary: View {
     private var healthTitle: String {
         switch sample?.healthSource {
         case .samsungASOC: return "Health (ASOC)"
-        case .sysfsChargeFull, .batterystatsLearned, .derived: return "Health"
+        case .sysfsChargeFull, .chargeCounter, .lastFullCharge, .batterystatsLearned, .derived: return "Health"
         case nil: return (profile?.identity.isSamsung ?? false) ? "Health (ASOC)" : "Health"
         }
     }
@@ -51,6 +56,10 @@ struct HealthSummary: View {
     private var healthExtras: [(String, String, String)] {
         var out: [(String, String, String)] = []
         if let bsoh = sample?.bsoh { out.append(("BSOH", String(format: "%.0f", bsoh), "Good/Normal bucket")) }
+        if let learned = sample?.learnedCapacityMAh, sample?.healthSource != .batterystatsLearned {
+            let share = profile?.designCapacityMAh.map { Fmt.pct(learned / Double($0) * 100) + " of design" }
+            out.append(("Cell rating", Fmt.mAh(learned), share ?? "per the fuel gauge"))
+        }
         if let cycles = sample?.cycleCount { out.append(("Cycle count", "\(cycles)", "charge cycles")) }
         if let first = profile?.firstUseDate {
             out.append(("In service", Fmt.duration(since: first), "since \(Fmt.date.string(from: first))"))

@@ -142,6 +142,36 @@ enum ChartsSelfTest {
 
 /// Headless verification that the PDF report renders. `--report-test`.
 enum ReportSelfTest {
+    /// Second page: a phone whose usable capacity is well below the gauge's cell rating.
+    @MainActor
+    private static func renderPoco() {
+        let id = DeviceIdentity(serial: "REPORT-TEST-2", model: "M2012K11AG", codename: "alioth", manufacturer: "Xiaomi")
+        func sample(_ daysAgo: Double, _ level: Int, _ usable: Double, _ learned: Double) -> BatterySample {
+            BatterySample(deviceSerial: id.serial, timestamp: Date().addingTimeInterval(-daysAgo * 86_400),
+                          levelPercent: level, healthPercent: usable / 4520 * 100, healthSource: .chargeCounter,
+                          estimatedFullCapacityMAh: usable, learnedCapacityMAh: learned)
+        }
+        let samples = [sample(200, 81, 3471, 4132), sample(0, 86, 3416, 4058)]
+        let profile = DeviceProfile(identity: id, designCapacityMAh: 4520)
+        let projection = WearEstimator().project(samples: samples, firstUseDate: nil, chemistry: .graphite, now: Date())
+        let size = CGSize(width: 800, height: 330)
+        let panel = VStack(alignment: .leading, spacing: 16) {
+            HealthSummary(sample: samples[1], profile: profile)
+        }.padding(20).frame(width: size.width, height: size.height, alignment: .top).background(.white)
+        let png = ImageRenderer(content: panel)
+        png.scale = 2
+        if let image = png.nsImage, let tiff = image.tiffRepresentation,
+           let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            try? data.write(to: URL.temporaryDirectory.appendingPathComponent("health-panel-test.png"))
+        }
+        let data = BatteryReportData(profile: profile, sample: samples[1], projection: projection,
+                                     samples: samples, shopName: "Demo Service Center",
+                                     threshold: 80, generatedAt: Date())
+        let url = URL.temporaryDirectory.appendingPathComponent("battery-report-test-2.pdf")
+        try? ReportRenderer.pdf(BatteryReportView(data: data))?.write(to: url)
+        print("REPORT-TEST: usable-capacity variant → \(url.path)")
+    }
+
     @MainActor
     static func run() -> Never {
         let id = DeviceIdentity(serial: "REPORT-TEST", model: "SM-S931B", codename: "pa1q", manufacturer: "samsung")
@@ -165,6 +195,7 @@ enum ReportSelfTest {
         guard let pdf = ReportRenderer.pdf(BatteryReportView(data: data)) else {
             print("REPORT-TEST: FAIL (nil pdf)"); exit(1)
         }
+        renderPoco()
         let isPDF = pdf.starts(with: Array("%PDF".utf8))
         let url = URL.temporaryDirectory.appendingPathComponent("battery-report-test.pdf")
         try? pdf.write(to: url)

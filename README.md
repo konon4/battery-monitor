@@ -24,8 +24,7 @@ Chemistry-aware wear projection (`SOH = 1 − α·tᶻ`) with a fixed-scale capa
 
 ## Features
 
-- **Live readout** — charge level, **health % (Samsung ASOC)**, estimated mAh vs. design
-  capacity, BSOH bucket, temperature, voltage, charge counter.
+- **Live readout** — charge level, **health %**, usable mAh vs. design capacity, BSOH bucket, temperature, voltage, charge counter.
 - **Local history** — every reading stored on-device with SwiftData; charts of health and
   capacity over time (Swift Charts).
 - **Guided connection** — a live step-by-step assistant (install adb → connect → enable
@@ -47,12 +46,25 @@ Chemistry-aware wear projection (`SOH = 1 − α·tᶻ`) with a fixed-scale capa
 | Vendor | Probe | Health source (no root) | Verified on |
 |---|---|---|---|
 | Samsung (One UI) | `SamsungProbe` | `dumpsys battery`: ASOC %, BSOH, first-use & cell dates | Galaxy S25 (SM-S931B) |
-| Xiaomi / Redmi / Poco (MIUI/HyperOS) | `XiaomiProbe` | `dumpsys batterystats` learned capacity ÷ design | Poco F3 (M2012K11AG) |
-| Any other Android | `GenericAOSPProbe` | sysfs `charge_full`, else batterystats learned capacity | — |
+| Xiaomi / Redmi / Poco (MIUI/HyperOS) | `XiaomiProbe` | usable capacity (charge counter ÷ level) ÷ design | Poco F3 (M2012K11AG) |
+| Any other Android | `GenericAOSPProbe` | sysfs `charge_full`, else usable capacity, else learned capacity | — |
 
-Charge **cycle count** is generally not exposed over ADB without root (Samsung & Xiaomi
-both withhold it; Xiaomi’s is behind the `*#*#6485#*#` service screen). Health % is the
-reliable wear metric regardless.
+**Charge cycles**: Samsung reports them (from One UI's accumulated-discharge counter). Xiaomi
+and most others do not without root; read the number on the `*#*#6485#*#*` service screen and
+enter it in Settings.
+
+### Usable capacity vs. cell rating
+
+Android phones can report two different "full capacities", and the app shows both:
+
+- **Usable capacity** is what 100% on screen actually holds: charge counter ÷ level, or the
+  charge at the last full charge when the level is below 50% or at 100%. Health is based on
+  it, and it is directly comparable to AccuBattery.
+- **Cell rating** is the fuel gauge's learned capacity of the whole cell (`charge_full`).
+
+They diverge when the phone stops charging before the cell is full. On our Poco F3 in December
+2026 the gauge rated the cell at 4058 mAh (90%), while a full charge held 3514 mAh (78%) and
+AccuBattery measured 3421 mAh (76%). Versions up to 1.3 reported the first number as health.
 
 ## Requirements
 
@@ -102,18 +114,20 @@ Build a `.app` + `.dmg` in one step:
 
 ```sh
 brew install xcodegen
-./scripts/build-release.sh 1.0        # → dist/BatteryMonitor-1.0.dmg
+./scripts/build-release.sh 1.4.0      # → dist/BatteryMonitor-1.4.0.dmg
 ```
 
 Then attach the DMG to a GitHub release:
 
 ```sh
-gh release create v1.0 dist/BatteryMonitor-1.0.dmg --title "Battery Monitor 1.0"
+gh release create v1.4.0 dist/BatteryMonitor-1.4.0.dmg --title "Battery Monitor 1.4.0" --notes-file RELEASE_NOTES.md
 ```
 
 > **Gatekeeper note:** the release build is *ad-hoc signed*, not notarized with a paid
-> Apple Developer ID. macOS will warn on first launch. Users open it once via
-> **right-click → Open** (or run `xattr -dr com.apple.quarantine /Applications/BatteryMonitor.app`).
+> Apple Developer ID. macOS blocks the first launch of a downloaded copy. Either run
+> `xattr -dr com.apple.quarantine /Applications/BatteryMonitor.app` in Terminal, or try to open
+> the app once, then go to **System Settings → Privacy & Security** and press **Open Anyway**
+> (on macOS 14, right-click → **Open** also works).
 > To ship without that friction, sign with a Developer ID certificate and notarize
 > (`xcrun notarytool submit`), then `xcrun stapler staple`.
 
@@ -160,8 +174,8 @@ Each reading becomes a point `(ageDays, health%)`, aged from the battery's first
   threshold. Flagged **low confidence**.
 - **More readings** → the estimator also fits free linear regression and √t calendar aging
   (`health = 100 − a·√t`, the textbook Li-ion calendar-fade shape) and keeps the best fit
-  by R². Confidence rises as the data spans more time. A calendar + cycle model is ready
-  for OEMs that expose cycle count (the S25 does not over ADB).
+  by R². Confidence rises as the data spans more time. Where a cycle count is known
+  (Samsung, or entered by hand), a separate projection estimates the cycles left.
 
 ## Roadmap
 

@@ -2,12 +2,12 @@ import Foundation
 
 /// Extracts capacity figures from `dumpsys batterystats` output.
 ///
-/// AOSP's BatteryStats exposes the fuel-gauge's *learned* full capacity without root —
-/// the cleanest wear signal available on devices (e.g. MIUI/HyperOS) that lock down
-/// `/sys/class/power_supply`. Example lines:
+/// Works without root on devices (e.g. MIUI/HyperOS) that lock down
+/// `/sys/class/power_supply`. The lines mean different things (AOSP `BatteryStatsImpl`):
 ///
-///     Estimated battery capacity: 3636 mAh   (power-profile / rolling estimate)
-///     Last learned battery capacity: 4132 mAh (fuel-gauge charge_full — preferred)
+///     Estimated battery capacity: 3636 mAh    (charge counter ÷ level at the last full
+///                                              charge; power-profile default until then)
+///     Last learned battery capacity: 4132 mAh (fuel-gauge charge_full: the whole cell)
 ///     Min learned battery capacity: 4132 mAh
 ///     Max learned battery capacity: 4132 mAh
 enum BatteryStatsParser {
@@ -18,7 +18,7 @@ enum BatteryStatsParser {
             ?? firstInt(text, after: "Min learned battery capacity:")
     }
 
-    /// The power-profile / estimated capacity (mAh).
+    /// Charge held at the last full charge (mAh), or the power-profile default before one.
     static func estimatedCapacityMAh(_ text: String) -> Int? {
         firstInt(text, after: "Estimated battery capacity:")
     }

@@ -1,10 +1,30 @@
-# Battery Monitor 1.3.0
+# Battery Monitor 1.4.0
 
 A native macOS app that reads **Android phone battery health over ADB**, stores a local
 history, projects battery wear, and exports a customer-ready PDF report — useful when the
 phone's own battery-health screen is region-locked (e.g. Galaxy S25).
 
-## What's new in 1.3.0
+## What's new in 1.4.0
+- **Fixed: battery health was overstated on Xiaomi / Redmi / Poco.** The app used the fuel
+  gauge's *learned* capacity, which rates the whole cell, not what the phone delivers. Health
+  now comes from the usable capacity (charge counter ÷ charge level). On our Poco F3 the reading
+  went from 90% to 75%; AccuBattery measures 76% on the same phone.
+- **Both numbers are shown.** The cell rating stays next to the usable capacity, and when they
+  differ by 5 points or more, the app and the PDF report explain the gap. In that case part of
+  the loss is not battery wear, and a new battery may not bring it back.
+- **History is corrected.** Older Xiaomi readings are recalculated from the charge counter stored
+  with them, so the chart shows no false drop after the update. Older readings taken below 50%
+  lose their health figure.
+- **No reading beats a wrong one.** Below 50% the app uses the last full charge. If the phone has
+  no trustworthy value for it, the app asks you to charge above 50% and capture again.
+- A battery already under the threshold now says so, without a made-up future date.
+- Other Android phones without a readable `charge_full` use the same method. This path has not
+  been tested on real hardware yet. Samsung readings are unchanged.
+- Exports made by 1.4.0 with Xiaomi readings cannot be imported into 1.3.0 or older.
+
+Please re-issue any Xiaomi / Redmi / Poco report made with an earlier version.
+
+## What was new in 1.3.0
 - **Charge cycles, and how many are left.** Samsung phones now report a real cycle count
   over ADB — read from One UI's own accumulated-discharge counter, the same number the
   (region-locked) Battery Information screen shows. The app projects how many cycles the
@@ -42,16 +62,17 @@ phone's own battery-health screen is region-locked (e.g. Galaxy S25).
 
 ## Supported devices (no root)
 - **Samsung (One UI)** — ASOC %, BSOH, first-use & cell dates via `dumpsys battery`. Verified on Galaxy S25 (SM-S931B).
-- **Xiaomi / Redmi / Poco (MIUI/HyperOS)** — learned capacity ÷ design via `dumpsys batterystats`. Verified on Poco F3 (M2012K11AG).
-- **Any other Android** — sysfs `charge_full`, else batterystats learned capacity.
+- **Xiaomi / Redmi / Poco (MIUI/HyperOS)** — usable capacity (charge counter ÷ level) ÷ design. Verified on Poco F3 (M2012K11AG).
+- **Any other Android** — sysfs `charge_full`, else usable capacity, else learned capacity.
 
 ## Install
 1. Requires macOS 14+ and `adb` (`brew install android-platform-tools`).
-2. Download `BatteryMonitor-1.3.0.dmg`, open it, drag **Battery Monitor** to Applications.
+2. Download `BatteryMonitor-1.4.0.dmg`, open it, drag **Battery Monitor** to Applications.
 
-> **Gatekeeper:** if this build is ad-hoc signed (not notarized), macOS will warn on first
-> launch — open it once via **right-click → Open**, or run
-> `xattr -dr com.apple.quarantine /Applications/BatteryMonitor.app`.
+> **This build is not signed with an Apple Developer ID.** macOS blocks the first launch of a downloaded copy. Either run
+> `xattr -dr com.apple.quarantine /Applications/BatteryMonitor.app` in Terminal, or try to open
+> the app once, then go to **System Settings → Privacy & Security** and press **Open Anyway**
+> (on macOS 14, right-click → **Open** also works).
 
 ## Enable USB debugging on the phone
 About phone → Software information → tap **Build number** ×7 → Developer options → **USB debugging** →

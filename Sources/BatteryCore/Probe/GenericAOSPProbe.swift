@@ -3,8 +3,8 @@ import Foundation
 /// Fallback probe for any Android device.
 ///
 /// Health source order (best first): sysfs `charge_full / charge_full_design` (cleanest,
-/// but root-gated on many OEMs) → `dumpsys batterystats` learned capacity vs. catalog
-/// design. Always returns at least a live level so history is never empty.
+/// but root-gated on many OEMs) → usable capacity from the charge counter → batterystats
+/// learned capacity, both vs. catalog design. Always returns at least a live level so history is never empty.
 public struct GenericAOSPProbe: BatteryProbe {
     public init() {}
     public let name = "Generic Android (AOSP)"
@@ -17,6 +17,7 @@ public struct GenericAOSPProbe: BatteryProbe {
         var health: Double?
         var healthSource: HealthSource?
         var estFull: Double?
+        var learnedMAh: Double?
         var designMAh: Int? = DesignCapacityCatalog.capacity(forModel: id.model)
         var cycleCount: Int?
 
@@ -31,15 +32,14 @@ public struct GenericAOSPProbe: BatteryProbe {
             estFull = Double(full) / 1000.0                 // µAh -> mAh
             designMAh = Int((Double(fullDesign) / 1000.0).rounded())
         } else {
-            // 2) batterystats learned capacity (root-free fallback)
+            // 2) charge counter, else batterystats learned capacity (root-free fallback)
             let stats = (try? await runner.shell(serial: id.serial, "dumpsys batterystats")) ?? ""
-            if let learned = BatteryStatsParser.learnedCapacityMAh(stats) {
-                estFull = Double(learned)
-                if let design = designMAh, design > 0 {
-                    health = min(100, Double(learned) / Double(design) * 100.0)
-                    healthSource = .batterystatsLearned
-                }
-            }
+            let capacity = CapacityHealth(level: live.level, counter: live.chargeCounterMAh,
+                                          stats: stats, design: designMAh)
+            health = capacity.healthPercent
+            healthSource = capacity.source
+            estFull = capacity.fullMAh
+            learnedMAh = capacity.learnedMAh
         }
 
         let sample = BatterySample(
@@ -54,7 +54,8 @@ public struct GenericAOSPProbe: BatteryProbe {
             healthSource: healthSource,
             bsoh: nil,
             cycleCount: cycleCount,
-            estimatedFullCapacityMAh: estFull
+            estimatedFullCapacityMAh: estFull,
+            learnedCapacityMAh: learnedMAh
         )
         return ProbeResult(sample: sample, designCapacityMAh: designMAh)
     }
