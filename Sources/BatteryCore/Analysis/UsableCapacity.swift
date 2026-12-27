@@ -28,52 +28,75 @@ public enum UsableCapacity {
                                 chargeCounterMAh: Double?,
                                 lastFullChargeMAh: Double?,
                                 designMAh: Int?) -> Reading? {
-        guard let counter = chargeCounterMAh, counter > 0, levelPercent > 0 else { return nil }
+        guard let counter = chargeCounterMAh, counter > 0, (1...100).contains(levelPercent) else { return nil }
         let fromCounter = counter / (Double(levelPercent) / 100)
+        let counterReading = plausible(fromCounter, designMAh)
+            ? Reading(mAh: fromCounter, source: .chargeCounter) : nil
+        if counterLevels.contains(levelPercent) { return counterReading }
 
-        if counterLevels.contains(levelPercent) {
-            return plausible(fromCounter, designMAh) ? Reading(mAh: fromCounter, source: .chargeCounter) : nil
-        }
-        // Until the first full charge after a stats reset Android reports the power
-        // profile's factory value here, which would read as a brand-new battery. Accept it
-        // only when the live counter roughly agrees.
-        if let last = lastFullChargeMAh, levelPercent >= 10, plausible(last, designMAh),
-           abs(last / fromCounter - 1) <= 0.12 {
+        if levelPercent >= 10, let last = lastFullChargeMAh, plausible(last, designMAh),
+           !looksLikeFactoryDefault(last, designMAh), abs(last / fromCounter - 1) <= 0.12 {
             return Reading(mAh: last, source: .lastFullCharge)
         }
-        if levelPercent >= 100, plausible(fromCounter, designMAh) {
-            return Reading(mAh: fromCounter, source: .chargeCounter)
-        }
-        return nil
+        // At 100% the counter is itself the charge a full battery holds.
+        return levelPercent == 100 ? counterReading : nil
+    }
+
+    /// Until the first full charge after a stats reset, Android reports the power profile's
+    /// factory capacity instead of a measurement. The two can't be told apart near the design
+    /// value, and a worn battery must never read as new, so such values are not used.
+    private static func looksLikeFactoryDefault(_ mAh: Double, _ design: Int?) -> Bool {
+        guard let design, design > 0 else { return true }
+        return mAh >= 0.95 * Double(design)
     }
 
     /// Some devices report a counter relative to boot or to the last charge; those land far
     /// outside any real capacity.
-    private static func plausible(_ mAh: Double, _ design: Int?) -> Bool {
+    static func plausible(_ mAh: Double, _ design: Int?) -> Bool {
         guard let design, design > 0 else { return (500...15_000).contains(mAh) }
         return (0.3...1.15).contains(mAh / Double(design))
     }
 }
 
 public extension BatterySample {
-    /// Re-derives health for readings taken by versions ≤ 1.3, which stored the learned cell
+    /// Re-derives capacity for readings taken by versions ≤ 1.3, which stored the learned cell
     /// capacity as health. Those readings kept the charge counter, so the usable capacity can
     /// be recovered; without this, history would show a false drop at the upgrade.
-    /// Only call for devices whose health used to come from the learned capacity.
-    func rederivingHealthFromChargeCounter(designMAh: Int?) -> BatterySample {
+    /// Only call for devices whose health used to come from the learned capacity. Readings from
+    /// 1.4 on always carry a ``HealthSource`` with their capacity, so they pass through.
+    func rederivingUsableCapacity(designMAh: Int?) -> BatterySample {
         guard learnedCapacityMAh == nil,
               healthSource == .batterystatsLearned || healthSource == nil,
-              let learned = estimatedFullCapacityMAh,
               chargeCounterMAh != nil else { return self }
         let usable = UsableCapacity.estimate(levelPercent: levelPercent, chargeCounterMAh: chargeCounterMAh,
                                              lastFullChargeMAh: nil, designMAh: designMAh)
-        let health = usable.flatMap { u in designMAh.map { min(100, u.mAh / Double($0) * 100) } }
-        return BatterySample(id: id, deviceSerial: deviceSerial, timestamp: timestamp,
-                             levelPercent: levelPercent, voltage: voltage, temperatureC: temperatureC,
-                             chargeCounterMAh: chargeCounterMAh, currentNowMA: currentNowMA,
-                             healthPercent: health, healthSource: health == nil ? nil : usable?.source,
-                             bsoh: bsoh, cycleCount: cycleCount,
-                             estimatedFullCapacityMAh: usable?.mAh, learnedCapacityMAh: learned)
+        return with(fullMAh: usable?.mAh, learnedMAh: estimatedFullCapacityMAh, source: usable?.source,
+                    health: usable.flatMap { Self.health($0.mAh, designMAh) })
+    }
+
+    /// Health as a share of `designMAh`, for readings where it is a capacity ratio. The mAh is
+    /// what was measured; the design capacity may be corrected by the user at any time.
+    func applyingDesignCapacity(_ designMAh: Int?) -> BatterySample {
+        switch healthSource {
+        case .chargeCounter, .lastFullCharge, .batterystatsLearned:
+            guard let full = estimatedFullCapacityMAh, let health = Self.health(full, designMAh) else { return self }
+            return with(fullMAh: full, learnedMAh: learnedCapacityMAh, source: healthSource, health: health)
+        case .samsungASOC, .sysfsChargeFull, .derived, nil:
+            return self
+        }
+    }
+
+    internal static func health(_ fullMAh: Double, _ designMAh: Int?) -> Double? {
+        guard let designMAh, designMAh > 0 else { return nil }
+        return min(100, fullMAh / Double(designMAh) * 100)
+    }
+
+    private func with(fullMAh: Double?, learnedMAh: Double?, source: HealthSource?, health: Double?) -> BatterySample {
+        BatterySample(id: id, deviceSerial: deviceSerial, timestamp: timestamp,
+                      levelPercent: levelPercent, voltage: voltage, temperatureC: temperatureC,
+                      chargeCounterMAh: chargeCounterMAh, currentNowMA: currentNowMA,
+                      healthPercent: health, healthSource: source, bsoh: bsoh, cycleCount: cycleCount,
+                      estimatedFullCapacityMAh: fullMAh, learnedCapacityMAh: learnedMAh)
     }
 
     /// Share of the design capacity (in percentage points) the fuel gauge sees in the cell

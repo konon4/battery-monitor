@@ -83,7 +83,9 @@ enum CapacityText {
     static func note(_ sample: BatterySample?, design: Int?) -> String? {
         guard let sample else { return nil }
         if sample.healthPercent == nil, sample.learnedCapacityMAh != nil, design != nil {
-            return "No reliable capacity reading at \(sample.levelPercent)%. Charge above 50% and capture again."
+            return sample.levelPercent < 50
+                ? "No reliable capacity reading at \(sample.levelPercent)%. Charge above 50% and capture again."
+                : "This phone's charge counter gives no usable capacity figure."
         }
         guard let gap = sample.unusedCellPercent(designMAh: design) else { return nil }
         return "100% on this phone holds about \(Fmt.mAh(sample.estimatedFullCapacityMAh)), while its fuel gauge "
@@ -99,7 +101,8 @@ enum CapacityText {
         case .chargeCounter: return "usable capacity (charge counter ÷ charge level) ÷ design capacity"
         case .lastFullCharge: return "charge held at the last full charge ÷ design capacity"
         case .sysfsChargeFull, .batterystatsLearned: return "fuel-gauge learned capacity ÷ design capacity"
-        case .derived, nil: return "Samsung ASOC or full capacity ÷ design capacity"
+        case .derived: return "full capacity ÷ design capacity"
+        case nil: return sample.healthPercent == nil ? "no reliable reading this time" : "the phone's battery statistics"
         }
     }
 }

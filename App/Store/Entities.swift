@@ -102,8 +102,11 @@ final class BatterySampleEntity {
 
     var asSample: BatterySample {
         // Readings from ≤ 1.3 are corrected on read; the stored row stays as captured.
-        guard let device, device.identity.isXiaomi else { return storedSample }
-        return storedSample.rederivingHealthFromChargeCounter(designMAh: device.designCapacityMAh)
+        guard let device else { return storedSample }
+        let design = device.designCapacityMAh ?? DesignCapacityCatalog.capacity(forModel: device.model)
+        let sample = device.identity.isXiaomi
+            ? storedSample.rederivingUsableCapacity(designMAh: design) : storedSample
+        return sample.applyingDesignCapacity(design)
     }
 
     private var storedSample: BatterySample {

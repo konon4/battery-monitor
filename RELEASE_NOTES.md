@@ -9,18 +9,22 @@ phone's own battery-health screen is region-locked (e.g. Galaxy S25).
   gauge's *learned* capacity, which rates the whole cell, not what the phone delivers. Health
   now comes from the usable capacity (charge counter ÷ charge level). On our Poco F3 the reading
   went from 90% to 75%; AccuBattery measures 76% on the same phone.
-- **Both numbers are shown.** The cell rating stays next to the usable capacity, and when they
-  differ by 5 points or more, the app and the PDF report explain the gap. In that case part of
+- **Both numbers are shown.** The cell rating stays next to the usable capacity. When it is
+  higher by 5 points or more, the app and the PDF report explain the gap. In that case part of
   the loss is not battery wear, and a new battery may not bring it back.
 - **History is corrected.** Older Xiaomi readings are recalculated from the charge counter stored
   with them, so the chart shows no false drop after the update. Older readings taken below 50%
   lose their health figure.
 - **No reading beats a wrong one.** Below 50% the app uses the last full charge. If the phone has
   no trustworthy value for it, the app asks you to charge above 50% and capture again.
-- A battery already under the threshold now says so, without a made-up future date.
+- **Design capacity set in Settings now applies to every reading**, old and new.
+- **Importing your own export no longer duplicates the history.**
+- A battery already under the threshold now says so, without a made-up future date or cycles left.
+- The PDF report no longer loses its last lines when the page is full.
+- The app now runs on Intel Macs too, not only on Apple Silicon.
 - Other Android phones without a readable `charge_full` use the same method. This path has not
   been tested on real hardware yet. Samsung readings are unchanged.
-- Exports made by 1.4.0 with Xiaomi readings cannot be imported into 1.3.0 or older.
+- Exports with readings taken the new way cannot be imported into 1.3.0 or older.
 
 Please re-issue any Xiaomi / Redmi / Poco report made with an earlier version.
 
@@ -63,7 +67,7 @@ Please re-issue any Xiaomi / Redmi / Poco report made with an earlier version.
 ## Supported devices (no root)
 - **Samsung (One UI)** — ASOC %, BSOH, first-use & cell dates via `dumpsys battery`. Verified on Galaxy S25 (SM-S931B).
 - **Xiaomi / Redmi / Poco (MIUI/HyperOS)** — usable capacity (charge counter ÷ level) ÷ design. Verified on Poco F3 (M2012K11AG).
-- **Any other Android** — sysfs `charge_full`, else usable capacity, else learned capacity.
+- **Any other Android** — sysfs `charge_full`, else usable capacity, else (no charge counter) learned capacity.
 
 ## Install
 1. Requires macOS 14+ and `adb` (`brew install android-platform-tools`).

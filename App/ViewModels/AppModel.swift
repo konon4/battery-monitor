@@ -175,8 +175,10 @@ final class AppModel {
             loadProfiles()
             if serial == selectedSerial { loadSelected() }
             if !silent {
+                // Re-read: health is relative to the profile's design capacity.
+                let health = latestSample(for: serial)?.healthPercent
                 statusMessage = "Captured \(profile.label): \(result.sample.levelPercent)%"
-                    + (result.sample.healthPercent.map { ", health \(Int($0))%" } ?? "")
+                    + (health.map { ", health \(Fmt.pct($0))" } ?? "")
             }
             return true
         } catch {

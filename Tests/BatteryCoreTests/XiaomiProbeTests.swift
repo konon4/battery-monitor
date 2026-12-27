@@ -53,9 +53,9 @@ final class XiaomiProbeTests: XCTestCase {
         // The charge counter (2065 mAh at 59%) wins over the learned cell capacity.
         XCTAssertEqual(result.sample.estimatedFullCapacityMAh!, 2065.048 / 0.59, accuracy: 1e-6)
         XCTAssertEqual(result.sample.learnedCapacityMAh, 4500)
-        // Pixel 8 is not in the capacity catalog → no denominator → no health, no source.
+        // Pixel 8 is not in the capacity catalog → no denominator → no health, only capacity.
         XCTAssertNil(result.sample.healthPercent)
-        XCTAssertNil(result.sample.healthSource)
+        XCTAssertEqual(result.sample.healthSource, .chargeCounter)
     }
 
     func testGenericProbeUsesSysfsWhenReadable() async throws {

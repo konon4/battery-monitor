@@ -29,16 +29,18 @@ echo "▸ Generating Xcode project…"
 xcodegen generate
 
 echo "▸ Building Release…"
+# macOS 14 still runs on Intel Macs, so ship both architectures.
+UNIVERSAL=(-destination "generic/platform=macOS" ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO)
 rm -rf build dist
 if [[ -n "$TEAM_ID" ]]; then
   xcodebuild -project BatteryMonitor.xcodeproj -scheme BatteryMonitor \
-    -configuration Release -derivedDataPath build \
+    -configuration Release -derivedDataPath build "${UNIVERSAL[@]}" \
     CODE_SIGN_IDENTITY="Developer ID Application" CODE_SIGN_STYLE=Manual \
     DEVELOPMENT_TEAM="$TEAM_ID" OTHER_CODE_SIGN_FLAGS="--timestamp" \
     | tail -2
 else
   xcodebuild -project BatteryMonitor.xcodeproj -scheme BatteryMonitor \
-    -configuration Release -derivedDataPath build \
+    -configuration Release -derivedDataPath build "${UNIVERSAL[@]}" \
     CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
     | tail -2
 fi

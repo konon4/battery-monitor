@@ -22,7 +22,9 @@ struct DeviceDetailView: View {
                     HealthSummary(sample: model.latestSample, profile: model.selectedProfile)
                     // 2) Wear projection.
                     if let projection = model.projection {
-                        WearPanel(projection: projection, cycles: model.cycleProjection)
+                        WearPanel(projection: projection, cycles: model.cycleProjection,
+                                  basedOn: model.latestSample?.healthPercent == nil
+                                      ? model.samples.last { $0.healthPercent != nil }?.timestamp : nil)
                     } else {
                         needsMoreDataPanel
                     }

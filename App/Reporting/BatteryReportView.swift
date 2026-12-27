@@ -25,7 +25,7 @@ struct BatteryReportView: View {
     private var healthChartPoints: [BatterySample] { data.samples.filter { $0.healthPercent != nil } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
             header
             Divider()
             deviceLine
@@ -36,10 +36,11 @@ struct BatteryReportView: View {
                 Text(note).font(.system(size: 11)).foregroundStyle(.black.opacity(0.7))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let projection = data.projection { projectionBox(projection) }
+            // Without a current health figure a projection would restate an old diagnosis.
+            if data.sample.healthPercent != nil, let projection = data.projection { projectionBox(projection) }
             if healthChartPoints.count >= 2 { chart }
             Spacer(minLength: 0)
-            footer
+            footer.layoutPriority(1)
         }
         .padding(40)
         .frame(width: Self.pageSize.width, height: Self.pageSize.height, alignment: .topLeading)
@@ -86,6 +87,7 @@ struct BatteryReportView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verdict.label).font(.system(size: 18, weight: .bold)).foregroundStyle(verdictColor)
                 Text(advice).font(.system(size: 12)).foregroundStyle(.black.opacity(0.7))
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
         }
@@ -142,7 +144,9 @@ struct BatteryReportView: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
             if let c = data.cycles {
-                Text("Charge cycles: \(c.cyclesNow) used, ≈ \(c.cyclesRemaining) left of about \(c.cyclesAtThreshold) "
+                Text(p.isBelowThreshold ? "Charge cycles: \(c.cyclesNow) used"
+                     + (c.cyclesAreManual ? " · count entered manually" : "")
+                     : "Charge cycles: \(c.cyclesNow) used, ≈ \(c.cyclesRemaining) left of about \(c.cyclesAtThreshold) "
                      + "(typical rating ~\(c.ratedCycles))"
                      + (c.cyclesAreManual ? " · count entered manually" : ""))
                     .font(.system(size: 12))
@@ -165,7 +169,7 @@ struct BatteryReportView: View {
                     .foregroundStyle(.green)
             }
             .chartYAxisLabel("%")
-            .frame(height: 150)
+            .frame(minHeight: 60, maxHeight: 150)   // the one part that gives way on a full page
         }
     }
 

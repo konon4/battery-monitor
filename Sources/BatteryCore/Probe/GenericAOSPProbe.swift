@@ -35,7 +35,7 @@ public struct GenericAOSPProbe: BatteryProbe {
             // 2) charge counter, else batterystats learned capacity (root-free fallback)
             let stats = (try? await runner.shell(serial: id.serial, "dumpsys batterystats")) ?? ""
             let capacity = CapacityHealth(level: live.level, counter: live.chargeCounterMAh,
-                                          stats: stats, design: designMAh)
+                                          stats: stats, design: designMAh, learnedAsLastResort: true)
             health = capacity.healthPercent
             healthSource = capacity.source
             estFull = capacity.fullMAh

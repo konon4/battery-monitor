@@ -21,7 +21,7 @@ public struct XiaomiProbe: BatteryProbe {
         let design = DesignCapacityCatalog.capacity(forModel: id.model)
 
         let capacity = CapacityHealth(level: live.level, counter: live.chargeCounterMAh,
-                                      stats: stats, design: design)
+                                      stats: stats, design: design, learnedAsLastResort: false)
 
         let sample = BatterySample(
             deviceSerial: id.serial,
@@ -46,28 +46,28 @@ public struct XiaomiProbe: BatteryProbe {
 /// probe and the generic batterystats fallback.
 struct CapacityHealth {
     let healthPercent: Double?
+    /// Set whenever ``fullMAh`` is, even if an unknown design capacity leaves health empty.
     let source: HealthSource?
     let fullMAh: Double?
     let learnedMAh: Double?
 
-    init(level: Int, counter: Double?, stats: String, design: Int?) {
-        let learned = BatteryStatsParser.learnedCapacityMAh(stats).flatMap { $0 > 0 ? Double($0) : nil }
+    /// - Parameter learnedAsLastResort: use the learned capacity as health on devices that
+    ///   report no charge counter at all.
+    init(level: Int, counter: Double?, stats: String, design: Int?, learnedAsLastResort: Bool) {
+        let learned = BatteryStatsParser.learnedCapacityMAh(stats).map(Double.init)
+            .flatMap { UsableCapacity.plausible($0, design) ? $0 : nil }
         let usable = UsableCapacity.estimate(
             levelPercent: level, chargeCounterMAh: counter,
             lastFullChargeMAh: BatteryStatsParser.estimatedCapacityMAh(stats).map(Double.init),
             designMAh: design)
         learnedMAh = learned
-
-        // The learned value only stands in where the device has no charge counter at all.
-        // With a counter but too low a level, no reading beats a flattering one.
-        let full = usable?.mAh ?? ((counter ?? 0) > 0 ? nil : learned)
-        fullMAh = full
-        if let full, let design, design > 0 {
-            healthPercent = min(100, full / Double(design) * 100)
-            source = usable?.source ?? .batterystatsLearned
+        if let usable {
+            (fullMAh, source) = (usable.mAh, usable.source)
+        } else if learnedAsLastResort, counter == nil, let learned {
+            (fullMAh, source) = (learned, .batterystatsLearned)
         } else {
-            healthPercent = nil
-            source = nil
+            (fullMAh, source) = (nil, nil)
         }
+        healthPercent = fullMAh.flatMap { BatterySample.health($0, design) }
     }
 }

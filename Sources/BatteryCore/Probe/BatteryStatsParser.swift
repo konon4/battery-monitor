@@ -27,7 +27,7 @@ enum BatteryStatsParser {
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
             guard let r = line.range(of: marker) else { continue }
             let tail = line[r.upperBound...]
-            let digits = tail.drop { !$0.isNumber }.prefix { $0.isNumber }
+            let digits = tail.drop { $0.isWhitespace }.prefix { $0.isNumber }
             if let v = Int(digits) { return v }
         }
         return nil

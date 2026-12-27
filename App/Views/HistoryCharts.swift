@@ -7,7 +7,7 @@ struct ProjectedPoint: Identifiable { let id = UUID(); let date: Date; let healt
 
 /// Samples the projection's `t^z` curve from the last reading to the projected EOL (capped).
 func projectedCurve(_ projection: WearProjection?, from last: Date?) -> [ProjectedPoint] {
-    guard let p = projection, let from = last else { return [] }
+    guard let p = projection, !p.isBelowThreshold, let from = last else { return [] }
     let horizonCap = from.addingTimeInterval(6 * 365.25 * 86_400)
     let end = min(p.projectedDate ?? horizonCap, horizonCap)
     guard end > from else { return [] }

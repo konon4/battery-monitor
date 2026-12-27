@@ -36,14 +36,22 @@ final class UsableCapacityTests: XCTestCase {
         XCTAssertEqual(s.healthSource, .lastFullCharge)
     }
 
-    /// Before the first full charge Android prints the factory value; that must not pass as 100%.
-    func testLowLevelRejectsPowerProfileDefault() async throws {
+    /// Before the first full charge Android prints the factory value; that must never pass as
+    /// 100%, even when a moderately worn battery's counter roughly agrees with it.
+    func testFactoryDefaultNeverReadsAsHealth() async throws {
         let stats = "  Estimated battery capacity: 4520 mAh\n  Last learned battery capacity: 4058 mAh\n"
-        let s = try await read(battery: battery(level: 20, counterMAh: 740), stats: stats)
-        XCTAssertNil(s.healthPercent)
-        XCTAssertNil(s.healthSource)
-        XCTAssertNil(s.estimatedFullCapacityMAh)
-        XCTAssertEqual(s.learnedCapacityMAh, 4058)
+        for (level, counter) in [(20, 740), (20, 812), (49, 1988)] {
+            let s = try await read(battery: battery(level: level, counterMAh: counter), stats: stats)
+            XCTAssertNil(s.healthPercent, "level \(level)")
+            XCTAssertNil(s.healthSource)
+            XCTAssertNil(s.estimatedFullCapacityMAh)
+            XCTAssertEqual(s.learnedCapacityMAh, 4058)
+        }
+        for (level, counter) in [(50, 2029), (99, 4017), (100, 4058)] {
+            let s = try await read(battery: battery(level: level, counterMAh: counter), stats: stats)
+            XCTAssertEqual(s.healthPercent!, 89.8, accuracy: 0.1, "level \(level)")
+            XCTAssertEqual(s.healthSource, .chargeCounter)
+        }
     }
 
     func testFullLevelPrefersLastFullChargeThenCounter() async throws {
@@ -54,10 +62,60 @@ final class UsableCapacityTests: XCTestCase {
         XCTAssertEqual(without.healthSource, .chargeCounter)
     }
 
-    func testNoCounterFallsBackToLearned() async throws {
-        let s = try await read(battery: battery(level: 80, counterMAh: nil), stats: decStats)
+    /// The learned capacity overstated Xiaomi health, so it must not come back as a fallback.
+    func testXiaomiNeverReportsLearnedCapacityAsHealth() async throws {
+        for (level, counter) in [(80, nil), (20, nil), (0, 0), (80, -5), (80, 0)] as [(Int, Int?)] {
+            let s = try await read(battery: battery(level: level, counterMAh: counter), stats: decStats)
+            XCTAssertNil(s.healthPercent, "level \(level), counter \(String(describing: counter))")
+            XCTAssertEqual(s.learnedCapacityMAh, 4058)
+        }
+    }
+
+    func testGenericDeviceWithoutCounterStillUsesLearned() async throws {
+        let id = DeviceIdentity(serial: "g", model: "POCO F3", codename: "", manufacturer: "Other")
+        let runner = FakeShellRunner(responses: ["dumpsys batterystats": decStats,
+                                                 "dumpsys battery": battery(level: 80, counterMAh: nil), "cat /sys": ""])
+        let s = try await GenericAOSPProbe().read(id, via: runner, now: date(2026, 12, 27)).sample
         XCTAssertEqual(s.healthPercent!, 4058.0 / 4520 * 100, accuracy: 1e-6)
         XCTAssertEqual(s.healthSource, .batterystatsLearned)
+    }
+
+    func testIgnoresNegativeAndAbsurdStats() async throws {
+        XCTAssertNil(BatteryStatsParser.estimatedCapacityMAh("  Estimated battery capacity: -3514 mAh"))
+        let s = try await read(battery: battery(level: 80, counterMAh: 2800),
+                               stats: "  Last learned battery capacity: 4058000 mAh\n")
+        XCTAssertNil(s.learnedCapacityMAh)
+        XCTAssertNil(s.unusedCellPercent(designMAh: 4520))
+        XCTAssertNil(UsableCapacity.estimate(levelPercent: 101, chargeCounterMAh: 3500,
+                                             lastFullChargeMAh: nil, designMAh: 4520))
+    }
+
+    // MARK: Design capacity set by the user
+
+    func testHealthFollowsTheProfileDesignCapacity() async throws {
+        let fresh = try await read(battery: battery(level: 80, counterMAh: 2800), stats: decStats)
+        XCTAssertEqual(fresh.applyingDesignCapacity(4000).healthPercent!, 87.5, accuracy: 1e-6)
+        let old = legacy(level: 80, counter: 2800).rederivingUsableCapacity(designMAh: 4000)
+        XCTAssertEqual(old.healthPercent!, 87.5, accuracy: 1e-6)
+        XCTAssertEqual(fresh.applyingDesignCapacity(nil), fresh)
+        XCTAssertEqual(fresh.applyingDesignCapacity(0), fresh)
+        let samsung = legacy(level: 80, counter: 2800, source: .samsungASOC)
+        XCTAssertEqual(samsung.applyingDesignCapacity(5000), samsung)
+    }
+
+    /// A model missing from the catalog has no health until the user enters its capacity, and
+    /// its new readings must not be mistaken for ≤ 1.3 ones.
+    func testUnknownModelKeepsItsCapacity() async throws {
+        let redmi = DeviceIdentity(serial: "r", model: "Redmi X", codename: "", manufacturer: "Xiaomi")
+        let runner = FakeShellRunner(responses: ["dumpsys batterystats": "",
+                                                 "dumpsys battery": battery(level: 80, counterMAh: 3200)])
+        let s = try await XiaomiProbe().read(redmi, via: runner, now: date(2026, 12, 27)).sample
+        XCTAssertNil(s.healthPercent)
+        XCTAssertEqual(s.healthSource, .chargeCounter)
+        let reread = s.rederivingUsableCapacity(designMAh: 5000)
+        XCTAssertEqual(reread, s)
+        XCTAssertNil(reread.learnedCapacityMAh)
+        XCTAssertEqual(reread.applyingDesignCapacity(5000).healthPercent!, 80, accuracy: 1e-6)
     }
 
     func testRejectsCounterThatIsNotAbsolute() {
@@ -89,27 +147,34 @@ final class UsableCapacityTests: XCTestCase {
     func testRederivesLegacyReadings() {
         for source in [HealthSource.batterystatsLearned, nil] {
             let old = legacy(level: 81, counter: 2811.5, source: source)
-            let new = old.rederivingHealthFromChargeCounter(designMAh: 4520)
+            let new = old.rederivingUsableCapacity(designMAh: 4520)
             XCTAssertEqual(new.id, old.id)
             XCTAssertEqual(new.timestamp, old.timestamp)
             XCTAssertEqual(new.healthPercent!, 76.8, accuracy: 0.1)
             XCTAssertEqual(new.healthSource, .chargeCounter)
             XCTAssertEqual(new.learnedCapacityMAh, 4132)
-            XCTAssertEqual(new.rederivingHealthFromChargeCounter(designMAh: 4520), new)
+            XCTAssertEqual(new.rederivingUsableCapacity(designMAh: 4520), new)
         }
     }
 
+    func testRederivesLegacyReadingWithoutLearnedCapacity() {
+        let old = BatterySample(deviceSerial: "x", timestamp: date(2026, 6, 8), levelPercent: 93, chargeCounterMAh: 3132.1)
+        let new = old.rederivingUsableCapacity(designMAh: 4520)
+        XCTAssertEqual(new.healthPercent!, 74.5, accuracy: 0.1)
+        XCTAssertNil(new.learnedCapacityMAh)
+    }
+
     func testLegacyReadingAtLowLevelLosesHealth() {
-        let new = legacy(level: 30, counter: 1100).rederivingHealthFromChargeCounter(designMAh: 4520)
+        let new = legacy(level: 30, counter: 1100).rederivingUsableCapacity(designMAh: 4520)
         XCTAssertNil(new.healthPercent)
         XCTAssertEqual(new.learnedCapacityMAh, 4132)
     }
 
     func testRederivingLeavesOtherSourcesAlone() {
         let sysfs = legacy(level: 81, counter: 2811.5, source: .sysfsChargeFull)
-        XCTAssertEqual(sysfs.rederivingHealthFromChargeCounter(designMAh: 4520), sysfs)
+        XCTAssertEqual(sysfs.rederivingUsableCapacity(designMAh: 4520), sysfs)
         let noCounter = legacy(level: 81, counter: nil)
-        XCTAssertEqual(noCounter.rederivingHealthFromChargeCounter(designMAh: 4520), noCounter)
+        XCTAssertEqual(noCounter.rederivingUsableCapacity(designMAh: 4520), noCounter)
     }
 
     func testBelowThresholdProjectionIsFlagged() {

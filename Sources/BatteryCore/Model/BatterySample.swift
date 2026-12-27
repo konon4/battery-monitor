@@ -38,7 +38,8 @@ public struct BatterySample: Hashable, Codable, Sendable, Identifiable {
     /// that actually degrades (96 = ~4% wear). Elsewhere it is a capacity ratio; see
     /// ``healthSource`` for which one.
     public let healthPercent: Double?
-    /// How ``healthPercent`` was read off the device. `nil` on samples captured before
+    /// How ``healthPercent`` was read off the device. Also set when only the capacity is known
+    /// (no design capacity to compare with). `nil` on samples captured before
     /// this field existed (display falls back to inferring from the manufacturer).
     public let healthSource: HealthSource?
     /// Samsung BSOH — coarse Good/Normal/Service bucket (e.g. 100.00). Secondary signal.

@@ -33,8 +33,8 @@ Chemistry-aware wear projection (`SOH = 1 − α·tᶻ`) with a fixed-scale capa
 - **Auto-capture** — a reading is taken automatically when a known phone is plugged in
   (USB hot-plug via IOKit), plus a manual **Capture** button.
 - **Wear projection** — estimates the date your battery reaches an end-of-life threshold
-  (default 80%). Works from a **single measurement** and gets more accurate, with a
-  tightening confidence band, as measurements accumulate.
+  (default 80%). Works from a **single measurement** and is fitted to your phone as
+  measurements accumulate.
 - **Customer PDF report** — one-page battery-health report (verdict, wear, capacity,
   projection, chart) with your shop name, ready to hand a customer.
 - **Export / Import** — portable, versioned JSON. Move data between Macs or archive it.
@@ -47,7 +47,7 @@ Chemistry-aware wear projection (`SOH = 1 − α·tᶻ`) with a fixed-scale capa
 |---|---|---|---|
 | Samsung (One UI) | `SamsungProbe` | `dumpsys battery`: ASOC %, BSOH, first-use & cell dates | Galaxy S25 (SM-S931B) |
 | Xiaomi / Redmi / Poco (MIUI/HyperOS) | `XiaomiProbe` | usable capacity (charge counter ÷ level) ÷ design | Poco F3 (M2012K11AG) |
-| Any other Android | `GenericAOSPProbe` | sysfs `charge_full`, else usable capacity, else learned capacity | — |
+| Any other Android | `GenericAOSPProbe` | sysfs `charge_full`, else usable capacity, else (no charge counter) learned capacity | — |
 
 **Charge cycles**: Samsung reports them (from One UI's accumulated-discharge counter). Xiaomi
 and most others do not without root; read the number on the `*#*#6485#*#*` service screen and
@@ -57,9 +57,9 @@ enter it in Settings.
 
 Android phones can report two different "full capacities", and the app shows both:
 
-- **Usable capacity** is what 100% on screen actually holds: charge counter ÷ level, or the
-  charge at the last full charge when the level is below 50% or at 100%. Health is based on
-  it, and it is directly comparable to AccuBattery.
+- **Usable capacity** is what 100% on screen actually holds: charge counter ÷ level, or
+  the charge at the last full charge when the level is 10–49% or 100%. Health is based on it.
+  AccuBattery measures the same thing, so the two should be close.
 - **Cell rating** is the fuel gauge's learned capacity of the whole cell (`charge_full`).
 
 They diverge when the phone stops charging before the cell is full. On our Poco F3 in December
@@ -168,14 +168,18 @@ That's the entire change — UI, storage, and analysis are device-agnostic.
 
 ## How wear projection works
 
-Each reading becomes a point `(ageDays, health%)`, aged from the battery's first-use date.
+Capacity fade follows `health = 100 · (1 − α·tᶻ)`, where `t` is the battery's age from its
+first-use date and `z` is set by the cell chemistry.
 
-- **One reading** → linear calendar estimate (`health = 100 − rate·t`) → projected date to
-  threshold. Flagged **low confidence**.
-- **More readings** → the estimator also fits free linear regression and √t calendar aging
-  (`health = 100 − a·√t`, the textbook Li-ion calendar-fade shape) and keeps the best fit
-  by R². Confidence rises as the data spans more time. Where a cycle count is known
-  (Samsung, or entered by hand), a separate projection estimates the cycles left.
+- **Few readings** → the chemistry's typical curve is scaled through the latest reading.
+  Flagged **low confidence**. Without a first-use date the phone is placed on that curve.
+- **Three or more readings** spread over at least 30 days with a visible decline → `α` is
+  fitted to them and pulled toward the typical value. Confidence rises with more readings.
+- The date range shown comes from fast and slow aging bounds for the chemistry.
+- Below the threshold no future date is shown.
+
+Where a cycle count is known (Samsung, or entered by hand), a separate projection estimates
+the cycles left.
 
 ## Roadmap
 

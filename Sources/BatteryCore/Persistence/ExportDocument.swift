@@ -70,7 +70,8 @@ public struct MergeResult: Sendable, Equatable {
 }
 
 public extension ExportDocument {
-    /// Merge this document into a repository, deduping samples by (deviceSerial, timestamp).
+    /// Merge this document into a repository, deduping samples by id and by
+    /// (deviceSerial, whole second): the JSON dates carry no fractions of a second.
     func merge(into repo: SampleRepository) async throws -> MergeResult {
         var result = MergeResult(devicesAdded: 0, samplesAdded: 0, samplesSkipped: 0)
 
@@ -81,13 +82,16 @@ public extension ExportDocument {
         }
 
         // Build dedup key set from existing samples.
-        func key(_ serial: String, _ ts: Date) -> String { "\(serial)|\(ts.timeIntervalSince1970)" }
-        var seen = Set((try await repo.allSamples()).map { key($0.deviceSerial, $0.timestamp) })
+        func key(_ serial: String, _ ts: Date) -> String { "\(serial)|\(Int(ts.timeIntervalSince1970.rounded(.down)))" }
+        let existing = try await repo.allSamples()
+        var seen = Set(existing.map { key($0.deviceSerial, $0.timestamp) })
+        var seenIDs = Set(existing.map(\.id))
 
         for sample in samples {
             let k = key(sample.deviceSerial, sample.timestamp)
-            if seen.contains(k) { result.samplesSkipped += 1; continue }
+            if seen.contains(k) || seenIDs.contains(sample.id) { result.samplesSkipped += 1; continue }
             seen.insert(k)
+            seenIDs.insert(sample.id)
             try await repo.add(sample: sample)
             result.samplesAdded += 1
         }

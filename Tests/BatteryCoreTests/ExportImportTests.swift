@@ -94,4 +94,20 @@ final class ExportImportTests: XCTestCase {
         XCTAssertEqual(snap.devices.count, 1)
         XCTAssertEqual(snap.samples.count, 2)
     }
+
+    /// Exported dates carry no fractions of a second, so re-importing used to double the history.
+    func testReimportingOwnExportAddsNothing() async throws {
+        let repo = InMemorySampleRepository()
+        for (i, offset) in [0.625, 60.125].enumerated() {
+            try await repo.add(sample: BatterySample(deviceSerial: "x",
+                                                     timestamp: date(2026, 12, 27).addingTimeInterval(offset),
+                                                     levelPercent: 80 + i, healthPercent: 75, healthSource: .chargeCounter))
+        }
+        let data = try await ExportDocument.snapshot(of: repo, at: date(2026, 12, 27)).jsonData()
+        let result = try await ExportDocument.decode(data).merge(into: repo)
+        XCTAssertEqual(result.samplesAdded, 0)
+        XCTAssertEqual(result.samplesSkipped, 2)
+        let count = try await repo.allSamples().count
+        XCTAssertEqual(count, 2)
+    }
 }

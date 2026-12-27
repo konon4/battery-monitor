@@ -5,6 +5,8 @@ struct WearPanel: View {
     @Environment(AppModel.self) private var model
     let projection: WearProjection
     var cycles: CycleProjection? = nil
+    /// Set when the newest reading has no health figure and the projection uses an older one.
+    var basedOn: Date? = nil
 
     var body: some View {
         GroupBox {
@@ -39,6 +41,11 @@ struct WearPanel: View {
                     Text("· \(projection.sampleCount) reading\(projection.sampleCount == 1 ? "" : "s")")
                 }
                 .font(.caption).foregroundStyle(.tertiary)
+
+                if let basedOn {
+                    Text("Based on the reading from \(Fmt.date.string(from: basedOn)); the latest one has no health figure.")
+                        .font(.caption).foregroundStyle(.orange)
+                }
 
                 Text(disclaimer)
                     .font(.caption).foregroundStyle(.secondary)
@@ -76,13 +83,13 @@ struct WearPanel: View {
                 }
             }
 
-            CycleLifeBar(used: c.lifeUsedFraction)
+            CycleLifeBar(used: projection.isBelowThreshold ? 1 : c.lifeUsedFraction)
 
             HStack(alignment: .top, spacing: 24) {
                 metric("Used", "\(c.cyclesNow)",
-                       sub: "of ~\(c.cyclesAtThreshold) to \(Int(c.threshold))%")
-                metric("Cycles left", "≈ \(c.cyclesRemaining)",
-                       sub: "range \(max(0, c.cyclesAtThresholdEarly - c.cyclesNow))–\(max(0, c.cyclesAtThresholdLate - c.cyclesNow))")
+                       sub: projection.isBelowThreshold ? "charge cycles" : "of ~\(c.cyclesAtThreshold) to \(Int(c.threshold))%")
+                metric("Cycles left", projection.isBelowThreshold ? "—" : "≈ \(c.cyclesRemaining)",
+                       sub: projection.isBelowThreshold ? "already below \(Int(c.threshold))%" : "range \(max(0, c.cyclesAtThresholdEarly - c.cyclesNow))–\(max(0, c.cyclesAtThresholdLate - c.cyclesNow))")
                 metric("Fading at", String(format: "≈ %.1f%%/100 cyc", c.lossPer100Cycles),
                        sub: "rated ~\(c.ratedCycles) cycles")
             }
@@ -96,7 +103,7 @@ struct WearPanel: View {
 
     private func cycleRateText(_ c: CycleProjection, perDay: Double) -> String {
         var s = String(format: "Using ≈ %.2f cycles/day (~%.0f/month)", perDay, perDay * 30.4)
-        if let date = c.projectedDate {
+        if !projection.isBelowThreshold, let date = c.projectedDate {
             s += " → about \(Fmt.days(Double(c.cyclesRemaining) / max(perDay, 0.001)))"
             s += " of use left, reaching \(Int(c.threshold))% around \(Fmt.date.string(from: date))."
         }
